@@ -1,10 +1,10 @@
 # OWASP ZAP DAST · Python / pytest Quality Engineering
 
-[![DAST](https://github.com/portyu9/qa-automation-OWASP-ZAP-python-pytest/actions/workflows/dast.yml/badge.svg)](https://github.com/portyu9/qa-automation-OWASP-ZAP-python-pytest/actions/workflows/dast.yml)
-[![CI](https://github.com/portyu9/qa-automation-OWASP-ZAP-python-pytest/actions/workflows/ci.yml/badge.svg)](https://github.com/portyu9/qa-automation-OWASP-ZAP-python-pytest/actions/workflows/ci.yml)
-[![Extended](https://github.com/portyu9/qa-automation-OWASP-ZAP-python-pytest/actions/workflows/extended.yml/badge.svg)](https://github.com/portyu9/qa-automation-OWASP-ZAP-python-pytest/actions/workflows/extended.yml)
-[![Repository Security](https://github.com/portyu9/qa-automation-OWASP-ZAP-python-pytest/actions/workflows/security.yml/badge.svg)](https://github.com/portyu9/qa-automation-OWASP-ZAP-python-pytest/actions/workflows/security.yml)
-[![Docs](https://github.com/portyu9/qa-automation-OWASP-ZAP-python-pytest/actions/workflows/docs.yml/badge.svg)](https://github.com/portyu9/qa-automation-OWASP-ZAP-python-pytest/actions/workflows/docs.yml)
+[![DAST](https://github.com/portyu9/qa-automation-owasp-zap-dast-python-pytest/actions/workflows/dast.yml/badge.svg)](https://github.com/portyu9/qa-automation-owasp-zap-dast-python-pytest/actions/workflows/dast.yml)
+[![CI](https://github.com/portyu9/qa-automation-owasp-zap-dast-python-pytest/actions/workflows/ci.yml/badge.svg)](https://github.com/portyu9/qa-automation-owasp-zap-dast-python-pytest/actions/workflows/ci.yml)
+[![Extended](https://github.com/portyu9/qa-automation-owasp-zap-dast-python-pytest/actions/workflows/extended.yml/badge.svg)](https://github.com/portyu9/qa-automation-owasp-zap-dast-python-pytest/actions/workflows/extended.yml)
+[![Repository Security](https://github.com/portyu9/qa-automation-owasp-zap-dast-python-pytest/actions/workflows/security.yml/badge.svg)](https://github.com/portyu9/qa-automation-owasp-zap-dast-python-pytest/actions/workflows/security.yml)
+[![Docs](https://github.com/portyu9/qa-automation-owasp-zap-dast-python-pytest/actions/workflows/docs.yml/badge.svg)](https://github.com/portyu9/qa-automation-owasp-zap-dast-python-pytest/actions/workflows/docs.yml)
 
 [![OWASP ZAP](https://img.shields.io/badge/OWASP%20ZAP-primary%20DAST-00549E?logo=zap&logoColor=white)](https://www.zaproxy.org/)
 [![Juice Shop](https://img.shields.io/badge/OWASP%20Juice%20Shop-isolated%20target-F59E0B)](https://owasp.org/www-project-juice-shop/)

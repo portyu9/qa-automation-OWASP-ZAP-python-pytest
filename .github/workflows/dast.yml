@@ -1,0 +1,57 @@
+name: OWASP ZAP DAST
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dast-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve image identities for review before committing the immutable lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          for image in ghcr.io/zaproxy/zaproxy:stable bkimminich/juice-shop:latest python:3.13-slim; do
+            docker pull "$image"
+            docker image inspect --format '{{json .RepoDigests}}' "$image"
+          done
+      - name: Retain source-only preflight inputs for local contract testing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dast-preflight-source
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            .github/scripts/
+            .github/workflows/
+            .github/dependabot.yml
+            .github/SECURITY.md
+            .github/dependency-governance.json
+            .github/dependency-recovery.json
+            docs/
+            src/
+            tests/
+            mock/
+            contract/
+            performance/
+            requirements-lock/
+            requirements.txt
+            README.md
+            CONTRIBUTING.md
+            LICENSE
+            conftest.py
+            pytest.ini
+            pyproject.toml
+      - name: Prevent bootstrap-only implementation from satisfying the DAST gate
+        run: |
+          echo 'Bootstrap only: replace with pinned, executed and validated DAST before merge.' >&2
+          exit 1

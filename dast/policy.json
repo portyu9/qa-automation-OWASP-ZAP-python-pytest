@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "description": "Bounded unauthenticated CI scan. Positive-control baseline remains fail-closed until first executed evidence is reviewed.",
+  "active_rules": ["40018", "40012", "6"],
+  "juice-shop": {
+    "required_rules": ["40018"],
+    "allowed_rule_risks": {}
+  },
+  "mock": {
+    "maximum_risk": 1
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "resolved_at": "2026-12-30",
+  "provenance_run": "https://github.com/portyu9/qa-automation-OWASP-ZAP-python-pytest/actions/runs/52763887206",
+  "zap": "ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c",
+  "juice-shop": "bkimminich/juice-shop@sha256:c8288fd89be5f223479806211603c3de10c62fc650bba101772f2aef5abeef0d",
+  "mock": "python@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f"
+}

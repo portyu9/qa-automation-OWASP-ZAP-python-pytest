@@ -1,57 +1,83 @@
 name: OWASP ZAP DAST
 
 on:
+  push:
+    branches: [main]
   pull_request:
+  schedule:
+    - cron: "23 6 * * 2"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: zap-dast-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  dast-gate:
+  contracts:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Resolve image identities for review before committing the immutable lock
-        shell: bash
-        run: |
-          set -euo pipefail
-          for image in ghcr.io/zaproxy/zaproxy:stable bkimminich/juice-shop:latest python:3.13-slim; do
-            docker pull "$image"
-            docker image inspect --format '{{json .RepoDigests}}' "$image"
-          done
-      - name: Retain source-only preflight inputs for local contract testing
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Execute DAST negative controls
+        run: python -m unittest discover -s dast/tests -v
+
+  scan:
+    needs: contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [juice-shop, mock]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Run isolated bounded DAST and enforce evidence policy
+        env:
+          DAST_LANE: ${{ matrix.lane }}
+          PYTHONUNBUFFERED: "1"
+        run: python dast/run.py "$DAST_LANE"
+      - name: Retain ZAP reports and attributed lifecycle evidence
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dast-preflight-source
-          include-hidden-files: true
-          retention-days: 1
+          name: zap-${{ matrix.lane }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/dast/${{ matrix.lane }}/
           if-no-files-found: error
-          path: |
-            .github/scripts/
-            .github/workflows/
-            .github/dependabot.yml
-            .github/SECURITY.md
-            .github/dependency-governance.json
-            .github/dependency-recovery.json
-            docs/
-            src/
-            tests/
-            mock/
-            contract/
-            performance/
-            requirements-lock/
-            requirements.txt
-            README.md
-            CONTRIBUTING.md
-            LICENSE
-            conftest.py
-            pytest.ini
-            pyproject.toml
-      - name: Prevent bootstrap-only implementation from satisfying the DAST gate
+          retention-days: 14
+      - name: Retain reviewed DAST source for implementation audit
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dast-source-${{ matrix.lane }}
+          path: dast/
+          retention-days: 1
+
+  dast-gate:
+    name: dast-gate
+    if: always()
+    needs: [contracts, scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require executed contracts and both isolated scans
+        env:
+          CONTRACTS_RESULT: ${{ needs.contracts.result }}
+          SCAN_RESULT: ${{ needs.scan.result }}
         run: |
-          echo 'Bootstrap only: replace with pinned, executed and validated DAST before merge.' >&2
-          exit 1
+          set -euo pipefail
+          test "$CONTRACTS_RESULT" = success
+          test "$SCAN_RESULT" = success
+          echo 'Both DAST targets completed with validated artifact-only evidence.'

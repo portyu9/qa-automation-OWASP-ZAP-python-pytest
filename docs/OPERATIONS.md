@@ -1,5 +1,7 @@
 # Operations Guide
 
+OWASP ZAP is the primary repository capability. Use [DAST operations](DAST.md) for the mandatory isolated scan; the commands in this guide describe the preserved complementary framework layers.
+
 ## Purpose
 
 This guide owns the detailed operating contract for the Python / pytest Quality Engineering Framework: local execution, runtime configuration, deterministic fixtures, browser policy, persistence, CI evidence, dependency maintenance, and failure triage.
@@ -130,6 +132,7 @@ The extended workflow runs only a bounded single-user loopback smoke to prove wo
 
 The CI surfaces intentionally separate failure domains:
 
+- `dast.yml` — primary isolated Juice Shop positive-control and mock-regression scans, validated native reports, and fail-closed `dast-gate`; see [DAST operations](DAST.md).
 - `ci.yml` — source quality, xdist ownership contracts, supported-runtime fast suites, executable OpenAPI contracts, validated JUnit/coverage evidence, and deterministic Chrome coverage on the primary runtime.
 - `extended.yml` — Chrome/Firefox compatibility plus a bounded loopback Locust script-health smoke with retained metrics.
 - `security.yml` — supply-chain policy, CodeQL Python SAST, independent Trivy filesystem/dependency/configuration/secret scanning, and pull-request Dependency Review when GitHub Dependency graph is available.
@@ -150,7 +153,7 @@ A green signal is evidence about a defined risk boundary, not a universal claim 
 | SQLite persistence | Repository/session ownership, transaction behavior, and deterministic data semantics are executable | Does not prove production database topology, locking, replication, or migration behavior |
 | Selenium browser gates | Covered user flows behave in the explicitly qualified browser engines against the controlled fixture | Does not imply universal browser, device, assistive-technology, or deployed-environment coverage |
 | Locust loopback smoke | Workload code starts, targets the authorized fixture, emits metrics, and respects execution policy | It is not a capacity, saturation, scalability, or service-level result |
-| Authorized ZAP checks | The configured active-scan surface is executable against the controlled target | It is not equivalent to a penetration test or proof of vulnerability absence |
+| Primary OWASP ZAP DAST | Real spider/active/passive execution, required SQL-injection detection in Juice Shop, controlled-mock severity enforcement, scope and report integrity | Bounded unauthenticated profile; not full SPA coverage, a penetration test, or proof of vulnerability absence |
 | CodeQL / Trivy / Dependency Review | Independent scanners evaluate their governed code, dependency, configuration, secret, and change-diff scopes | Scanner success is bounded by rule coverage, vulnerability data, repository visibility, and inspected evidence |
 
 Confidence is compositional: choose the lowest-cost boundary that can conclusively prove the requirement, then add broader integration only when the requirement depends on broader semantics.

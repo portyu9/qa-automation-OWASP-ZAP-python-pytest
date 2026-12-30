@@ -17,7 +17,7 @@
 [![License](https://img.shields.io/badge/License-MIT-2EA44F?logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Security Policy](https://img.shields.io/badge/Security-Policy-24292F?logo=github&logoColor=white)](.github/SECURITY.md)
 
-**OWASP ZAP Dynamic Application Security Testing is the primary capability.** The repository provisions its own disposable targets, runs bounded spider/active/passive phases, and evaluates the resulting evidence. Python owns orchestration and policy; existing pytest unit, API, contract, persistence, browser, and performance suites remain complementary quality-engineering layers.
+**OWASP ZAP Dynamic Application Security Testing is the primary capability.** The repository provisions its own disposable targets, runs bounded spider/active/passive phases, and evaluates the resulting evidence. Python owns orchestration and policy; existing pytest unit, API, contract, persistence, browser, and performance suites.
 
 > [!IMPORTANT]
 > Juice Shop is deliberately vulnerable. A passing DAST gate means the scanner completed and detected the required positive control within the reviewed finding policy—not that Juice Shop is secure. Missing scanners, skipped execution, timeouts, malformed reports, missing expected detection, and unreviewed finding drift fail the lane.
@@ -49,7 +49,7 @@ flowchart TD
     ZAP --> EVIDENCE[HTML + JSON + phase and lifecycle manifests]
     EVIDENCE --> POLICY[Detection baseline / severity / scope / completeness]
     POLICY --> GATE[dast-gate]
-    CHANGE --> QE[Complementary pytest / Selenium / Locust]
+    CHANGE --> QE[pytest / Selenium / Locust]
     CHANGE --> REPOSEC[Repository CodeQL / Trivy / dependency controls]
     EVIDENCE --> ARTIFACTS[Actions artifacts only]
 ```
@@ -72,7 +72,7 @@ The Juice Shop lane needs no host Python third-party packages. The mock lane ins
 
 In GitHub Actions, run **OWASP ZAP DAST** manually or inspect its pull-request/main/scheduled run. Both target jobs must pass `dast-gate`; missing prerequisites fail rather than skip.
 
-### Complementary: pytest quality engineering
+### pytest quality engineering
 
 Choose the lock matching the supported interpreter:
 
@@ -141,8 +141,8 @@ Repository security is a separate boundary: CodeQL, Trivy, Dependency Review, an
 | --- | --- |
 | [`docs/DAST.md`](docs/DAST.md) | Primary ZAP execution, scope, baseline review, evidence and failure triage |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Preserved framework boundaries, fixture ownership and extension contracts |
-| [`docs/TEST_STRATEGY.md`](docs/TEST_STRATEGY.md) | Complementary unit/API/browser/persistence/performance strategy |
-| [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Complementary commands, configuration, dependencies and diagnostics |
+| [`docs/TEST_STRATEGY.md`](docs/TEST_STRATEGY.md) | unit/API/browser/persistence/performance strategy |
+| [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | commands, configuration, dependencies and diagnostics |
 | [`contract/openapi.yaml`](contract/openapi.yaml) | Executable API contract |
 
 ## Design principle

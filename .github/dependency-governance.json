@@ -14,41 +14,22 @@
   "maxChangedFiles": 25,
   "maxPullRequestAgeDays": 14,
   "maxPaginationPages": 10,
-  "manualReviewLabels": [
-    "manual-review",
-    "do-not-merge"
-  ],
+  "manualReviewLabels": ["manual-review", "do-not-merge"],
   "requiredWorkflows": [
-    {
-      "workflow": "ci",
-      "gate": "ci-gate",
-      "file": "ci.yml"
-    },
-    {
-      "workflow": "extended",
-      "gate": "extended-gate",
-      "file": "extended.yml"
-    },
+    {"workflow": "ci", "gate": "ci-gate", "file": "ci.yml"},
+    {"workflow": "extended", "gate": "extended-gate", "file": "extended.yml"},
     {
       "workflow": "security",
       "gate": "security-gate",
       "file": "security.yml",
-      "qualificationInputs": {
-        "governance-base-sha": "baseSha",
-        "governance-head-sha": "headSha"
-      }
+      "qualificationInputs": {"governance-base-sha": "baseSha", "governance-head-sha": "headSha"}
     },
-    {
-      "workflow": "docs",
-      "gate": "readme-contract",
-      "file": "docs.yml"
-    }
+    {"workflow": "docs", "gate": "readme-contract", "file": "docs.yml"},
+    {"workflow": "OWASP ZAP DAST", "gate": "dast-gate", "file": "dast.yml"}
   ],
   "allowedActionUpdateTypes": [
-    "version-update:semver-patch",
-    "version-update:semver-minor",
-    "security-update:semver-patch",
-    "security-update:semver-minor"
+    "version-update:semver-patch", "version-update:semver-minor",
+    "security-update:semver-patch", "security-update:semver-minor"
   ],
   "manualReviewPaths": [
     ".github/workflows/security.yml",
@@ -68,23 +49,21 @@
     ".github/scripts/validate_security_stack.py",
     ".github/scripts/validate_security_evidence.py",
     ".github/dependabot.yml",
-    ".github/scripts/validate_scanner_updates.py"
+    ".github/scripts/validate_scanner_updates.py",
+    ".github/workflows/dast.yml",
+    "dast/images.json",
+    "dast/policy.json",
+    "dast/scan.py",
+    "dast/run.py",
+    "dast/contract.py"
   ],
   "ecosystems": {
     "pip": {
-      "files": [
-        "requirements.txt"
-      ],
+      "files": ["requirements.txt"],
       "mode": "manual",
       "reason": "requirements.txt is the source for four interpreter-specific hash locks and requirements-lock/manifest.json; the trusted lock publisher may add those derived artifacts after read-only resolution, but autonomous merge remains manual until that generated second-commit provenance is separately qualified."
     },
-    "github-actions": {
-      "workflowPrefix": ".github/workflows/",
-      "extensions": [
-        ".yml",
-        ".yaml"
-      ]
-    }
+    "github-actions": {"workflowPrefix": ".github/workflows/", "extensions": [".yml", ".yaml"]}
   },
   "ownerApprovalRequired": true,
   "ownerApprovalLogin": "portyu9",

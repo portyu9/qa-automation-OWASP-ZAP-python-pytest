@@ -29,5 +29,7 @@ jobs:
         run: python .github/scripts/test_security_evidence.py
       - name: Validate README contracts
         run: python .github/scripts/validate_readme.py
+      - name: Validate primary DAST scope and artifact-only reporting
+        run: python dast/contract.py
       - name: Validate immutable workflow dependencies
         run: python .github/scripts/validate_workflow_pins.py

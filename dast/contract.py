@@ -17,7 +17,8 @@ PROTECTED = {".github/workflows/dast.yml", "dast/images.json", "dast/policy.json
 def validate_repository(root: Path) -> None:
     readme = (root / "README.md").read_text(encoding="utf-8")
     require(readme.startswith("# OWASP ZAP DAST"), "README must lead with OWASP ZAP DAST")
-    require("qa-automation-python-pytest" not in readme, "README still links the old repository name")
+    require("qa-automation-python-pytest" not in readme and "qa-automation-owasp-zap-python-pytest" not in readme.lower(), "README still links an old repository name")
+    require("qa-automation-owasp-zap-dast-python-pytest" in readme, "README missing canonical repository name")
     for token in ("complementary", "dast/images.json", "dast.yml", "docs/DAST.md", "SARIF", "14 days"):
         require(token in readme, f"README lacks DAST contract: {token}")
     require((root / "docs/DAST.md").is_file(), "DAST operations guide is missing")

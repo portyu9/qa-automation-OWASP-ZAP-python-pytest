@@ -1623,7 +1623,7 @@ class DependencyGovernanceTests(unittest.TestCase):
 
 class GovernanceGetRetryTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.api = GitHubApi("fixture-token", "portyu9/qa-automation-python-pytest", 2)
+        self.api = GitHubApi("fixture-token", "portyu9/qa-automation-owasp-zap-dast-python-pytest", 2)
 
     @staticmethod
     def server_error(status: int) -> urllib.error.HTTPError:

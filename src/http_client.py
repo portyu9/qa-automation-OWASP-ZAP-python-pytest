@@ -39,7 +39,7 @@ class HttpClient:
         self.session.headers.update(
             {
                 "Accept": "application/json",
-                "User-Agent": "qa-automation-python-pytest/1.0",
+                "User-Agent": "qa-automation-owasp-zap-dast-python-pytest/1.0",
                 "X-Test-Run-Id": settings.run_id,
             }
         )

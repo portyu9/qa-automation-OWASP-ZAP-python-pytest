@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Callable
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent
 TARGETS = {"juice-shop": "http://127.0.0.1:3000", "mock": "http://127.0.0.1:5000"}
 SEEDS = {
     "juice-shop": ("/", "/rest/products/search?q=apple"),
-    "mock": ("/health", "/posts", "/posts/1", "/ui", "/ui/details"),
+    "mock": ("/health", "/posts", "/posts/1?probe=safe", "/ui", "/ui/details"),
 }
 API = "http://127.0.0.1:8090"
 MAX_BYTES = 32 * 1024 * 1024
@@ -91,7 +91,11 @@ def request(url: str, key: str = "") -> bytes:
 
 def api(component: str, operation: str, name: str, **params: Any) -> dict[str, Any]:
     url = f"{API}/JSON/{component}/{operation}/{name}/?{urlencode(params)}"
-    payload = load_json(request(url, os.environ["ZAP_API_KEY"]))
+    try:
+        payload = load_json(request(url, os.environ["ZAP_API_KEY"]))
+    except HTTPError as exc:
+        detail = exc.read(1024).decode("utf-8", errors="replace")
+        raise ContractError(f"ZAP API {component}/{name} HTTP {exc.code}: {detail}") from exc
     require(type(payload) is dict and "code" not in payload, f"ZAP API rejected {component}/{name}")
     return payload
 
@@ -132,6 +136,8 @@ def validate(directory: Path, lane: str) -> dict[str, int]:
     require(manifest.get("schema") == 1 and manifest.get("lane") == lane
             and manifest.get("target") == target, "Wrong scan identity")
     require(manifest.get("completed") is True, "Scan did not complete")
+    require(integer(manifest.get("active_request_count"), 1000000) > 0,
+            "Active scan emitted no verified requests")
     require(manifest.get("spider_status") == 100 and type(manifest["spider_status"]) is int
             and manifest.get("active_status") == 100 and type(manifest["active_status"]) is int
             and manifest.get("passive_queue") == 0 and type(manifest["passive_queue"]) is int,
@@ -191,7 +197,7 @@ def scan(lane: str, output: Path) -> None:
         context = api("context", "action", "newContext", contextName="isolated")["contextId"]
         integer(context, 1000000)
         action("context", "includeInContext", contextName="isolated", regex=re.escape(target) + r"(?:/.*)?")
-        action("context", "setContextInScope", contextName="isolated", boolean="true")
+        action("context", "setContextInScope", contextName="isolated", booleanInScope="true")
         action("core", "setMode", mode="protect")
         action("pscan", "setScanOnlyInScope", onlyInScope="true")
         action("spider", "setOptionMaxDepth", Integer=3)
@@ -212,7 +218,7 @@ def scan(lane: str, output: Path) -> None:
         enabled = api("ascan", "view", "scanners", scanPolicyName="bounded-ci")["scanners"]
         require({str(item["id"]) for item in enabled if str(item.get("enabled")).lower() == "true"}
                 == set(policy["active_rules"]), "Enabled scanner rules do not match the reviewed policy")
-        attack_url = target + ("/rest/products/search?q=apple" if lane == "juice-shop" else "/posts/1")
+        attack_url = target + ("/rest/products/search?q=apple" if lane == "juice-shop" else "/posts/1?probe=safe")
         active = api("ascan", "action", "scan", url=attack_url, recurse="false",
                      inScopeOnly="true", scanPolicyName="bounded-ci", contextId=context)["scan"]
         integer(active, 1000000)
@@ -220,6 +226,11 @@ def scan(lane: str, output: Path) -> None:
         manifest["active_status"] = wait_until(
             lambda: integer(api("ascan", "view", "status", scanId=active).get("status")),
             lambda value: value == 100, 600)
+        message_ids = api("ascan", "view", "messagesIds", scanId=active).get("messagesIds")
+        require(type(message_ids) is list and len(message_ids) > 0, "Active scan sent no requests")
+        for message_id in message_ids:
+            integer(message_id, 100000000)
+        manifest["active_request_count"] = len(message_ids)
         manifest["passive_queue"] = wait_until(
             lambda: integer(api("pscan", "view", "recordsToScan").get("recordsToScan"), 1000000),
             lambda value: value == 0, 120)

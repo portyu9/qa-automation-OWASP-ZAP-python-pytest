@@ -25,7 +25,7 @@ class EvidenceTests(unittest.TestCase):
         (self.path / "zap-report.html").write_text("<html><title>ZAP report</title></html>")
         self.manifest = {"schema": 1, "lane": "mock", "target": self.target, "completed": True,
             "spider_status": 100, "active_status": 100, "passive_queue": 0,
-            "spider_id": "0", "active_id": "0", "zap_version": "fixture",
+            "spider_id": "0", "active_id": "0", "zap_version": "fixture", "active_request_count": 10,
             "images": scan.load_json((scan.ROOT / "images.json").read_bytes()),
             "policy_sha256": hashlib.sha256((scan.ROOT / "policy.json").read_bytes()).hexdigest(),
             "active_rules": scan.load_json((scan.ROOT / "policy.json").read_bytes())["active_rules"],
@@ -50,7 +50,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_execution_mutations_fail(self) -> None:
         cases = {"completed": False, "spider_status": 99, "active_status": 99,
-                 "passive_queue": 1, "target": "https://example.org", "lane": "juice-shop",
+                 "passive_queue": 1, "active_request_count": 0, "target": "https://example.org", "lane": "juice-shop",
                  "active_rules": [], "policy_sha256": "0" * 64, "images": {},
                  "zap_version": "", "spider_id": True, "active_id": "-1", "urls": []}
         for key, value in cases.items():
@@ -88,6 +88,38 @@ class EvidenceTests(unittest.TestCase):
         self.write("scan.json", self.manifest)
         with self.assertRaisesRegex(scan.ContractError, "drift"):
             scan.validate(self.path, "juice-shop")
+
+    def test_scan_uses_returned_ids_and_api_scope_parameter(self) -> None:
+        calls = []
+        def fake_api(component, operation, name, **params):
+            calls.append((component, operation, name, params))
+            if name == "version":
+                return {"version": "fixture"}
+            if name == "newContext":
+                return {"contextId": "7"}
+            if name == "scan":
+                return {"scan": "11" if component == "spider" else "22"}
+            if name == "status":
+                self.assertEqual(params["scanId"], "11" if component == "spider" else "22")
+                return {"status": "100"}
+            if name == "messagesIds":
+                self.assertEqual(params["scanId"], "22")
+                return {"messagesIds": ["10", "11"]}
+            if name == "recordsToScan":
+                return {"recordsToScan": "0"}
+            if name == "scanners":
+                return {"scanners": [{"id": rule, "enabled": "true"} for rule in self.manifest["active_rules"]]}
+            if name == "urls":
+                return {"urls": self.manifest["urls"]}
+            if name == "generate":
+                return {"generate": str(self.path / params["reportFileName"])}
+            if name == "setContextInScope":
+                self.assertEqual(params, {"contextName": "isolated", "booleanInScope": "true"})
+            return {"Result": "OK"}
+        with patch.object(scan, "api", side_effect=fake_api), patch.object(scan, "request", return_value=b"ready"):
+            scan.scan("mock", self.path)
+        self.assertEqual(scan.load_json((self.path / "scan.json").read_bytes())["active_request_count"], 2)
+        self.assertTrue(any(call[2] == "setContextInScope" for call in calls))
 
     def test_required_juice_detection_missing(self) -> None:
         target = scan.TARGETS["juice-shop"]

@@ -23,6 +23,21 @@ def create_app() -> Flask:
     app = Flask(__name__)
     posts = load_posts()
 
+    @app.after_request
+    def security_headers(response: Any) -> Any:
+        """Keep the owned regression fixture strict without altering its API/UI behavior."""
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        return response
+
     @app.get("/posts")
     def get_posts() -> Any:
         """Return all deterministic post fixtures."""

@@ -44,7 +44,7 @@ def flask_lock(text: str) -> str:
             groups[current].append(line)
         else:
             current = None
-    require(FLASK_GRAPH <= groups.keys(), "Flask dependency closure missing from authoritative lock")
+    require(groups.keys() >= FLASK_GRAPH, "Flask dependency closure missing from authoritative lock")
     for name in FLASK_GRAPH:
         require(any("--hash=sha256:" in line for line in groups[name]), f"Missing dependency hashes: {name}")
     return "\n".join("\n".join(groups[name]).rstrip() for name in sorted(FLASK_GRAPH)) + "\n"
@@ -78,6 +78,7 @@ def run(lane: str) -> None:
         deps.chmod(0o755)
         try:
             if lane == "mock":
+                require(sys.version_info[:2] == (3, 13), "Mock DAST requires Python 3.13 to match the container ABI")
                 lock = deps / "requirements.txt"
                 lock.write_text(flask_lock((REPO / "requirements-lock/python-3.13.txt").read_text()), encoding="utf-8")
                 subprocess.run([sys.executable, "-m", "pip", "install", "--require-hashes", "--only-binary=:all:",

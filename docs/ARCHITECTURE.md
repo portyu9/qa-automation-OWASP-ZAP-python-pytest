@@ -1,5 +1,7 @@
 # Architecture
 
+OWASP ZAP is the primary execution plane. Its isolated target lifecycle, scan policy, evidence validation and artifact-only reporting are specified in [DAST architecture](DAST.md). This guide preserves the complementary pytest framework architecture.
+
 ## Purpose
 
 This repository separates test intent from reusable execution policy. `pytest` remains the orchestration engine; framework modules own boundaries that should behave consistently across suites: configuration, HTTP transport, persistence lifecycle, Selenium driver creation, synchronization, diagnostics, run correlation, and focused capability selection.
@@ -201,7 +203,7 @@ Adding parallelism before establishing these contracts would create faster nonde
 Static repository security and active runtime security are separate domains.
 
 - Trivy examines vulnerability, misconfiguration, and committed-secret risk in `security.yml`.
-- OWASP ZAP integration is optional and hard-bound to a loopback target in the committed tests.
+- OWASP ZAP is the primary capability: the mandatory `dast.yml` lane provisions isolated Juice Shop and the existing mock, enforces scan/evidence policy, and retains dummy-target findings only as Actions artifacts. See [DAST architecture](DAST.md). The remaining framework layers are complementary.
 
 The loopback restriction prevents a configuration typo from turning routine test execution into active scanning of an unintended host. Real-environment DAST requires a separate approved-target control.
 
@@ -213,13 +215,15 @@ Locust is an explicit workload surface rather than a fixture hidden inside funct
 
 ```mermaid
 flowchart LR
-    PR[Pull request] --> Q[Quality]
+    PR[Pull request] --> ZAP[Primary isolated DAST]
+    ZAP --> A[Artifacts]
+    PR --> Q[Quality]
     Q --> F[Functional matrix]
     Q --> B[Chrome browser]
     PR --> D[Docs contract]
     PR --> S[Security]
     PR --> X[Extended browsers]
-    F --> A[Artifacts]
+    F --> A
     B --> A
     X --> A
     S --> A
@@ -231,7 +235,7 @@ flowchart LR
     classDef evidence fill:#fff8c5,stroke:#9a6700,color:#24292f;
     class PR start;
     class Q,F,B,D,X gate;
-    class S security;
+    class S,ZAP security;
     class A evidence;
 ```
 

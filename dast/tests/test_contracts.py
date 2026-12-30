@@ -89,6 +89,16 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(scan.ContractError, "drift"):
             scan.validate(self.path, "juice-shop")
 
+    def test_positive_control_requires_reviewed_high_severity(self) -> None:
+        target = scan.TARGETS["juice-shop"]
+        self.write("zap-report.json", {"site": [{"@name": target, "alerts": [
+            {"pluginid": "40018", "riskcode": "0", "instances": [{"uri": target + "/"}]}]}]})
+        self.manifest.update(lane="juice-shop", target=target,
+                             urls=[target + seed for seed in scan.SEEDS["juice-shop"]], reports=self.digests())
+        self.write("scan.json", self.manifest)
+        with self.assertRaisesRegex(scan.ContractError, "severity"):
+            scan.validate(self.path, "juice-shop")
+
     def test_scan_uses_returned_ids_and_api_scope_parameter(self) -> None:
         calls = []
         def fake_api(component, operation, name, **params):

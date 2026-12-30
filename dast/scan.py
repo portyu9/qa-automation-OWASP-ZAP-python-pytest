@@ -165,6 +165,8 @@ def validate(directory: Path, lane: str) -> dict[str, int]:
     if lane == "juice-shop":
         expected = policy[lane]
         require(set(expected["required_rules"]) <= set(found), "Required positive-control detection missing")
+        require(all(found[rule] == expected["allowed_rule_risks"].get(rule)
+                    for rule in expected["required_rules"]), "Required positive-control severity changed")
         require(all(rule in expected["allowed_rule_risks"]
                     and risk <= expected["allowed_rule_risks"][rule] for rule, risk in found.items()),
                 f"Unreviewed Juice Shop finding drift: {json.dumps(found, sort_keys=True)}")

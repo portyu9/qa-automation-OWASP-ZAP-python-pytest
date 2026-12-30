@@ -1,5 +1,7 @@
 # Test Strategy
 
+OWASP ZAP is the primary validation plane; [the DAST contract](DAST.md) defines its two mandatory isolated targets. All existing unit, API, contract, persistence, browser and performance coverage remains complementary.
+
 ## Objective
 
 The test strategy optimizes for trustworthy release signals, fast failure attribution, and controlled execution cost. Coverage is organized by risk and validation layer rather than by maximizing the number of browser tests.
@@ -10,13 +12,14 @@ A test belongs at the lowest layer that can conclusively prove the requirement.
 
 | Layer | Primary purpose | Typical dependencies | Pull-request policy |
 | --- | --- | --- | --- |
+| OWASP ZAP DAST | Required detection and controlled security regression | Pinned scanner plus isolated Juice Shop/mock | Every pull request and main push |
 | Unit | Pure logic and framework rules | Python process only | Always |
 | API | HTTP behavior and error semantics | Local or approved service | Always for deterministic coverage |
 | Contract | Version-controlled provider shape | OpenAPI/schema artifacts | Always |
 | Persistence | Repository, transaction, mapping behavior | Deterministic database fixture | Always |
 | Browser | Rendering, navigation, user interaction | Selenium + browser | Critical smoke workflow |
 | Browser compatibility | Engine-specific behavior | Chrome + Firefox | Extended lane |
-| Security | Repository risk or active security behavior | Trivy / approved ZAP target | Separate gate |
+| Repository security | Source, dependency and configuration risk | CodeQL / Trivy / dependency controls | Separate gate |
 | Performance | Latency, throughput, saturation behavior | Locust + approved target | Explicit experiment |
 
 ## Fast gate
@@ -210,7 +213,9 @@ Trivy scans vulnerability, misconfiguration, and committed-secret surfaces in a 
 
 ### Dynamic security
 
-The committed OWASP ZAP test is restricted to loopback. External active scanning requires explicit authorization and should define:
+OWASP ZAP is the primary test plane. The dedicated `dast.yml` gate executes both an intentionally vulnerable Juice Shop positive control and the existing controlled mock; neither accepts an external URL. Scan completeness, expected detection, finding drift and artifact integrity are independently enforced. See [the DAST contract](DAST.md). All other testing types in this guide are complementary.
+
+A separate future external active-scanning lane would require explicit authorization and should define:
 
 - target scope;
 - credentials;
@@ -257,13 +262,15 @@ Before adding richer evidence, decide:
 
 ```mermaid
 flowchart TD
-    CHANGE[Change] --> Q[Quality / framework contracts]
+    CHANGE[Change] --> DAST[Primary isolated OWASP ZAP]
+    DAST --> DECIDE[Merge decision]
+    CHANGE --> Q[Quality / framework contracts]
     Q --> FAST[Fast Python matrix]
     Q --> CHROME[Chrome browser smoke]
     CHANGE --> DOCS[Docs contract]
     CHANGE --> SEC[Security]
     CHANGE -->|browser-relevant paths| EXT[Chrome + Firefox extended]
-    FAST --> DECIDE[Merge decision]
+    FAST --> DECIDE
     CHROME --> DECIDE
     DOCS --> DECIDE
     SEC --> DECIDE
@@ -277,7 +284,7 @@ flowchart TD
     class CHANGE start;
     class Q,FAST,DOCS gate;
     class CHROME,EXT browser;
-    class SEC security;
+    class SEC,DAST security;
     class DECIDE decision;
 ```
 

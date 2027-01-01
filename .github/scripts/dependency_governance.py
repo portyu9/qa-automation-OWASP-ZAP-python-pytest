@@ -39,6 +39,11 @@ NATIVE_PULL_POLL_INTERVAL_SECONDS = 5.0
 PUBLISHED_PIP_CONSUMED_PULL_WORKFLOW_PATHS = frozenset(
     {".github/workflows/dependency-locks.yml"}
 )
+PUBLISHED_LOCK_WORKFLOW = {
+    "workflow": "dependency-locks",
+    "file": "dependency-locks.yml",
+    "gate": "Python 3.11–3.14 hash locks",
+}
 _QUALIFICATION_WAIT_STATES = frozenset(
     {
         "requested",
@@ -739,6 +744,17 @@ def trusted_publisher_native_run_identity_matches(
     *,
     allow_owner_trigger: bool = False,
 ) -> bool:
+    if requirement == PUBLISHED_LOCK_WORKFLOW:
+        # GitHub may omit associations. Reject conflicts and verify the live PR before approval.
+        associations = run.get("pull_requests") or []
+        head_repo = ((pull.get("head") or {}).get("repo") or {}).get("full_name")
+        if (
+            not head_repo
+            or (run.get("head_repository") or {}).get("full_name") != head_repo
+            or not isinstance(associations, list)
+            or len(associations) > 1
+        ):
+            return False
     actor = run.get("actor") or {}
     triggering_actor = run.get("triggering_actor") or {}
     github_actions_trigger = (
@@ -758,6 +774,14 @@ def trusted_publisher_native_run_identity_matches(
     )
 
 
+def published_native_workflows(pull: dict[str, Any], config: dict[str, Any]) -> list[dict]:
+    # The PR diff still includes requirements.txt after the trusted publisher push.
+    # This matrix requires native approval, never a dispatch or post-merge rerun.
+    if str((pull.get("head") or {}).get("ref") or "").startswith("dependabot/pip/"):
+        return [*config["requiredWorkflows"], PUBLISHED_LOCK_WORKFLOW]
+    return config["requiredWorkflows"]
+
+
 def native_required_pull_qualification(
     api: GitHubApi,
     pull: dict[str, Any],
@@ -772,7 +796,7 @@ def native_required_pull_qualification(
     all_success = True
     any_failed = False
 
-    for requirement in config["requiredWorkflows"]:
+    for requirement in published_native_workflows(pull, config):
         run = latest_native_pull_run(runs, pull, requirement)
         if run is None:
             all_success = False
@@ -825,6 +849,24 @@ def native_required_pull_qualification(
             continue
 
         jobs = api.paginate(f"/actions/runs/{run_id}/jobs", "jobs")
+        if requirement == PUBLISHED_LOCK_WORKFLOW:
+            from dependency_lock_publisher import EXPECTED_PYTHONS
+
+            expected = {f"Python {version} hash lock" for version in EXPECTED_PYTHONS}
+            complete = (
+                len(jobs) == len(expected)
+                and {job.get("name") for job in jobs} == expected
+                and all(
+                    job.get("status") == "completed" and job.get("conclusion") == "success"
+                    for job in jobs
+                )
+            )
+            all_success &= complete
+            any_failed |= not complete
+            qualifications.append({
+                **requirement, "runId": run_id, "state": "success" if complete else "matrix-incomplete"
+            })
+            continue
         gates = [job for job in jobs if job.get("name") == requirement["gate"]]
         if len(gates) != 1:
             all_success = False
@@ -885,6 +927,11 @@ def request_exact_head_native_workflow_approvals(
 ) -> list[dict[str, Any]]:
     if assessment.provenance.get("state") != "dependabot-plus-trusted-lock-publisher":
         return []
+    if assessment.pull.get("state") != "open" or not all(
+        proof.get("eligible") is True
+        for proof in (assessment.provenance, assessment.metadata, assessment.semantic)
+    ):
+        return []
     if not (assessment.qualification or {}).get("allSuccess"):
         return []
 
@@ -909,7 +956,7 @@ def request_exact_head_native_workflow_approvals(
     query = urllib.parse.urlencode({"head_sha": head_sha})
     runs = api.paginate(f"/actions/runs?{query}", "workflow_runs")
     outcomes: list[dict[str, Any]] = []
-    for requirement in config["requiredWorkflows"]:
+    for requirement in published_native_workflows(assessment.pull, config):
         run = latest_native_pull_run(runs, assessment.pull, requirement)
         if run is None:
             outcomes.append(
@@ -932,6 +979,20 @@ def request_exact_head_native_workflow_approvals(
                 raise PolicyBlock(
                     f"refusing to approve untrusted native {requirement['workflow']} run {run_id}"
                 )
+            if requirement == PUBLISHED_LOCK_WORKFLOW:
+                query = urllib.parse.urlencode({"state": "open", "head": f"{api.owner}:{head_branch}"})
+                live = api.paginate(f"/pulls?{query}")
+                if (
+                    len(live) != 1
+                    or live[0].get("number") != assessment.pull["number"]
+                    or live[0].get("state") != "open"
+                    or live[0]["head"].get("sha") != head_sha
+                    or live[0]["head"].get("ref") != head_branch
+                    or live[0]["head"]["repo"].get("full_name") != api.repository
+                    or live[0]["base"].get("sha") != assessment.base_sha
+                    or live[0]["base"].get("ref") != config["baseBranch"]
+                ):
+                    raise PolicyBlock("generated lock run has no unique current pull request")
             try:
                 owner_api.post(f"/actions/runs/{run_id}/approve", {})
                 state = "approval-requested"
@@ -2008,6 +2069,14 @@ def maybe_merge(
     )
     if not still_eligible:
         return False, refreshed, []
+    if refreshed.provenance.get("state") == "dependabot-plus-trusted-lock-publisher":
+        # The preliminary dispatch check tolerates action_required only to reach
+        # native approval. That exception is never sufficient to merge.
+        native = native_required_pull_qualification(
+            api, refreshed.pull, config, require_trusted_publisher_actor=True
+        )
+        if not native["allSuccess"]:
+            return False, _assessment_with_native_pull_qualification(refreshed, native), []
     verify_owner_identity(owner_api, config)
     assert owner_api is not None
     refreshed_head = str((refreshed.pull.get("head") or {}).get("sha") or "")

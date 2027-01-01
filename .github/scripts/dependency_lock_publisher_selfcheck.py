@@ -4,12 +4,14 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from dependency_governance import GovernanceError
 from dependency_lock_publisher import (
     EXPECTED_PYTHONS,
     build_manifest,
     git_blob_sha_bytes,
+    main,
     publish_locks,
     validate_artifact_tree,
     validate_workflow_run,
@@ -117,6 +119,27 @@ class FakeApi:
 
 
 class DependencyLockPublisherTests(unittest.TestCase):
+    def test_generated_child_does_not_publish_another_commit(self) -> None:
+        run = {**run_fixture(), "actor": {"login": "github-actions[bot]", "id": 41898282}}
+        with (
+            patch.dict("os.environ", GITHUB_REPOSITORY=REPOSITORY),
+            patch("dependency_lock_publisher._read_event", return_value={"workflow_run": run}),
+            patch("dependency_lock_publisher.GitHubApi") as api,
+            patch("dependency_lock_publisher.publish_locks") as publish,
+            patch("dependency_lock_publisher._resolve_pull_context", side_effect=GovernanceError("validate source")) as resolve,
+        ):
+            self.assertEqual(main(["--artifact-root", "unused"]), 0)
+            api.assert_not_called()
+            publish.assert_not_called()
+            for actor in (
+                {"login": "dependabot[bot]", "id": 49699333},
+                {"login": "github-actions[bot]", "id": 7},
+            ):
+                run["actor"] = actor
+                with self.assertRaisesRegex(GovernanceError, "validate source"):
+                    main(["--artifact-root", "unused"])
+            self.assertEqual(resolve.call_count, 2)
+
     def test_workflow_run_binds_exact_path_head_branch_repository_and_pr(self) -> None:
         validate_workflow_run(run_fixture(), pull_fixture(), REPOSITORY)
         for mutation in (

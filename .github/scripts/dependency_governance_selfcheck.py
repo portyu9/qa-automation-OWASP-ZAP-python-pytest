@@ -1029,6 +1029,7 @@ class DependencyGovernanceTests(unittest.TestCase):
 
     def test_published_native_action_required_runs_are_owner_approved_exactly(self) -> None:
         base, head, pull, commit = canonical_fixture()
+        pull["head"]["ref"] = "dependabot/pip/locust"
         assessment = Assessment(
             pull=pull,
             base_sha=base,
@@ -1047,6 +1048,9 @@ class DependencyGovernanceTests(unittest.TestCase):
 
         class NativeApi:
             def __init__(self) -> None:
+                self.owner = "o"
+                self.repository = "o/r"
+                self.live = [pull]
                 self.runs: list[dict] = []
                 for index, requirement in enumerate(CONFIG["requiredWorkflows"], start=40):
                     self.runs.append(
@@ -1081,22 +1085,51 @@ class DependencyGovernanceTests(unittest.TestCase):
                 return {"object": {"sha": head}}
 
             def paginate(self, path: str, selector: str | None = None) -> list[dict]:
+                if path == "/pulls?state=open&head=o%3Adependabot%2Fpip%2Flocust":
+                    return self.live
                 self.runs_path = path
                 self.selector = selector
                 return list(self.runs)
 
         api = NativeApi()
         owner = OwnerApi(CONFIG["ownerApprovalLogin"], CONFIG["ownerApprovalUserId"])
+        child = {
+            **api.runs[0], "id": 99, "name": "dependency-locks",
+            "path": ".github/workflows/dependency-locks.yml",
+            "head_repository": {"full_name": "o/r"},
+        }
+        api.runs.append(child)
         outcomes = request_exact_head_native_workflow_approvals(
             api, owner, assessment, CONFIG
         )
         self.assertEqual(
             owner.workflow_approvals,
-            list(range(40, 40 + len(CONFIG["requiredWorkflows"]))),
+            [*range(40, 40 + len(CONFIG["requiredWorkflows"])), 99],
         )
         self.assertTrue(
             all(item["state"] == "approval-requested" for item in outcomes)
         )
+
+        child_owner = OwnerApi()
+        for mutation in (
+            {"actor": {"login": "github-actions[bot]", "id": 7}},
+            {"triggering_actor": {"login": "portyu9", "id": CONFIG["ownerApprovalUserId"]}},
+            {"head_repository": {"full_name": "other/fork"}},
+            {"pull_requests": [{"number": pull["number"]}, {"number": 99}]},
+        ):
+            api.runs = [{**child, **mutation}]
+            with self.subTest(mutation=mutation), self.assertRaises(PolicyBlock):
+                request_exact_head_native_workflow_approvals(api, child_owner, assessment, CONFIG)
+        api.runs = [{**child, "pull_requests": []}]
+        for live in ([], [pull, pull], [{**pull, "head": {**pull["head"], "sha": "c" * 40}}]):
+            api.live = live
+            with self.assertRaises(PolicyBlock):
+                request_exact_head_native_workflow_approvals(api, child_owner, assessment, CONFIG)
+        self.assertEqual(child_owner.workflow_approvals, [])
+        api.live = [pull]
+        request_exact_head_native_workflow_approvals(api, child_owner, assessment, CONFIG)
+        self.assertEqual(child_owner.workflow_approvals, [99])
+        api = NativeApi()
 
         class RacingOwnerApi(OwnerApi):
             def __init__(self, native_api: NativeApi, *, converge: bool) -> None:
@@ -1247,6 +1280,7 @@ class DependencyGovernanceTests(unittest.TestCase):
 
     def test_native_check_wait_combines_protected_gate_evidence(self) -> None:
         base, head, pull, commit = canonical_fixture()
+        pull["head"]["ref"] = "dependabot/pip/locust"
         assessment = Assessment(
             pull=pull,
             base_sha=base,
@@ -1314,6 +1348,34 @@ class DependencyGovernanceTests(unittest.TestCase):
                 raise AssertionError(path)
 
         api = NativeApi()
+        child = {
+            **api.runs[0], "id": 99, "name": "dependency-locks",
+            "path": ".github/workflows/dependency-locks.yml",
+            "head_repository": {"full_name": "o/r"},
+            "triggering_actor": {"login": "portyu9", "id": CONFIG["ownerApprovalUserId"]},
+        }
+        matrix = [
+            {"name": f"Python {version} hash lock", "status": "completed", "conclusion": "success"}
+            for version in ("3.11", "3.12", "3.13", "3.14")
+        ]
+        for runs, jobs in (
+            ([], []),
+            ([{**child, "conclusion": "action_required"}], []),
+            ([{**child, "status": "queued", "conclusion": None}], []),
+            ([child], matrix[:-1]),
+            ([child], [*matrix[:-1], matrix[0]]),
+            ([child], [*matrix[:-1], {**matrix[-1], "conclusion": "failure"}]),
+        ):
+            api = NativeApi()
+            api.runs.extend(runs)
+            api.jobs[99] = jobs
+            result = native_required_pull_qualification(
+                api, pull, CONFIG, require_trusted_publisher_actor=True
+            )
+            self.assertFalse(result["allSuccess"], result)
+        api = NativeApi()
+        api.runs.append(child)
+        api.jobs[99] = matrix
         with patch("dependency_governance.assess_pull", return_value=assessment):
             result = wait_for_exact_head_native_required_checks(
                 api,
@@ -1328,6 +1390,7 @@ class DependencyGovernanceTests(unittest.TestCase):
         self.assertTrue(
             result.qualification["nativePullQualification"]["allSuccess"]
         )
+        self.assertIn("Python 3.11–3.14 hash locks", render_comment(result, CONFIG))
 
     def test_requested_dispatches_are_waited_for_until_exact_head_success(self) -> None:
         base, head, pull, commit = canonical_fixture()

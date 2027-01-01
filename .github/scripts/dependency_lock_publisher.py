@@ -384,8 +384,25 @@ def main(argv: list[str] | None = None) -> int:
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("GITHUB_TOKEN", "")
     config = load_config()
+    event = _read_event()
+    run = event.get("workflow_run") or {}
+    actor = run.get("actor") or {}
+    # A generated lock commit synchronizes the same PR. Its approved matrix
+    # verifies the child only. Never consume its artifacts as a new source.
+    if (
+        actor.get("login") == config["trustedWorkflowDispatchActorLogin"]
+        and actor.get("id") == config["trustedWorkflowDispatchActorUserId"]
+        and run.get("name") == WORKFLOW_NAME
+        and run.get("path") == WORKFLOW_PATH
+        and run.get("event") == "pull_request"
+        and run.get("conclusion") == "success"
+        and (run.get("head_repository") or {}).get("full_name") == repository
+        and str(run.get("head_branch") or "").startswith("dependabot/pip/")
+    ):
+        print("Actions-generated child lock verification completed; no publication.")
+        return 0
     api = GitHubApi(token, repository, config["maxPaginationPages"])
-    pull, source_head, requirements_text = _resolve_pull_context(api, _read_event(), config)
+    pull, source_head, requirements_text = _resolve_pull_context(api, event, config)
     locks = validate_artifact_tree(args.artifact_root, requirements_text)
     requirements_bytes = requirements_text.encode("utf-8")
     manifest = build_manifest(requirements_bytes, locks)
